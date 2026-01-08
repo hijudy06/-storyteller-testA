@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>說書人題庫A | 互動測驗系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: "Microsoft JhengHei", "微軟正黑體", sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            user-select: none; /* 防止複製題目 */
+        }
+
+        h1, h2, h3, h4, button, input {
+            font-family: "Microsoft JhengHei", "微軟正黑體", sans-serif;
+            font-weight: bold;
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.98);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+        }
+
+        .option-btn {
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        .option-btn:hover:not(:disabled) {
+            border-color: #6366f1;
+            background-color: #f5f3ff;
+        }
+
+        .btn-gradient {
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+        }
+
+        .wrong-item {
+            border-left: 4px solid #ef4444;
+        }
+
+        .correct-choice {
+            background-color: #f0fdf4 !important;
+            border-color: #22c55e !important;
+            color: #166534 !important;
+        }
+
+        .wrong-choice {
+            background-color: #fef2f2 !important;
+            border-color: #ef4444 !important;
+            color: #991b1b !important;
+        }
+
+        .timer-warning {
+            color: #ef4444;
+            animation: pulse-red 1s infinite;
+        }
+
+        @keyframes pulse-red {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start py-8 px-4">
+
+    <div id="quiz-container" class="w-full max-w-2xl glass-card rounded-3xl shadow-2xl overflow-hidden flex flex-col min-h-[650px]">
+        
+        <!-- Header -->
+        <header class="bg-indigo-900 text-white p-8 text-center relative">
+            <div class="absolute top-4 left-4 opacity-20 text-xs tracking-widest uppercase">Series A</div>
+            <div id="timer-display" class="hidden absolute top-4 right-4 bg-white/10 px-3 py-1 rounded-full text-xs font-mono">
+                剩餘時間: 15:00
+            </div>
+            <h1 class="text-3xl font-bold tracking-tight mb-2">說書人題庫 A</h1>
+            <p class="text-indigo-200 text-sm italic">「閱過千山萬卷，終成生命說書人」</p>
+        </header>
+
+        <div id="main-content" class="flex-grow p-8 flex flex-col">
+            
+            <!-- 1. 登入頁面 -->
+            <div id="login-view" class="flex flex-col items-center justify-center space-y-8 py-10">
+                <div class="w-20 h-20 bg-indigo-50 rounded-full flex items-center justify-center">
+                    <svg class="w-10 h-10 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                </div>
+                <div class="text-center">
+                    <h2 class="text-xl font-bold mb-2">歡迎參加測驗</h2>
+                    <p class="text-gray-500 text-sm">請輸入姓名進入 15 分鐘計時測驗</p>
+                </div>
+                <div class="w-full max-w-sm">
+                    <input type="text" id="user-name" placeholder="請填寫姓名" 
+                        class="w-full px-6 py-4 rounded-xl border-2 border-gray-100 focus:border-indigo-500 focus:outline-none text-center text-lg shadow-inner">
+                    <button id="start-btn" class="w-full mt-6 btn-gradient text-white font-bold py-4 rounded-xl shadow-lg hover:opacity-90 active:scale-95 transition-all">
+                        進入測驗
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 測驗頁面 -->
+            <div id="quiz-view" class="hidden flex flex-col h-full">
+                <div class="flex justify-between items-center mb-6">
+                    <div class="text-xs font-bold text-indigo-600 tracking-widest uppercase">
+                        Question <span id="current-index">1</span> / 20
+                    </div>
+                    <div class="w-32 bg-gray-100 h-2 rounded-full overflow-hidden">
+                        <div id="progress-bar" class="bg-indigo-600 h-full transition-all duration-300" style="width: 5%"></div>
+                    </div>
+                </div>
+
+                <h3 id="question-text" class="text-xl font-bold text-gray-800 mb-8 leading-relaxed">
+                    載入中...
+                </h3>
+
+                <div id="options-grid" class="space-y-3">
+                    <!-- Options -->
+                </div>
+
+                <!-- Immediate Feedback -->
+                <div id="feedback-panel" class="hidden mt-6 p-4 rounded-xl border animate-fade-in">
+                    <p id="feedback-status" class="font-bold text-sm mb-1"></p>
+                    <p id="feedback-hint" class="text-xs text-gray-600 italic"></p>
+                    <button id="next-btn" class="mt-4 w-full bg-indigo-600 text-white py-2 rounded-lg font-bold hover:bg-indigo-700 transition-colors">
+                        下一題
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. 結果頁面 -->
+            <div id="result-view" class="hidden flex flex-col items-center">
+                <div class="w-36 h-36 rounded-full flex flex-col items-center justify-center border-8 border-indigo-500 mb-4 bg-white shadow-xl">
+                    <span class="text-[10px] text-indigo-500 font-bold uppercase">Score</span>
+                    <span id="score-text" class="text-5xl font-black text-indigo-900 leading-none">0</span>
+                    <span class="text-[10px] text-gray-400 mt-1">/ 100</span>
+                </div>
+
+                <div class="text-center mb-4">
+                    <h2 class="text-xl font-bold text-gray-800 mb-1"><span id="display-name">使用者</span> 的測驗報告</h2>
+                    <div class="text-[11px] text-gray-400">
+                        <p>開始：<span id="start-time-text"></span></p>
+                        <p>完成：<span id="end-time-text"></span></p>
+                    </div>
+                </div>
+
+                <div class="w-full space-y-3">
+                    <div class="flex items-center justify-between px-1">
+                        <h4 class="font-bold text-gray-700 text-sm">🔍 錯題解析</h4>
+                        <span id="wrong-count-text" class="text-[10px] bg-red-100 text-red-600 px-2 py-1 rounded-full"></span>
+                    </div>
+                    <div id="wrong-questions-list" class="max-h-40 overflow-y-auto pr-2 space-y-3 no-scrollbar"></div>
+                </div>
+
+                <button id="copy-summary-btn" class="mt-6 w-full btn-gradient text-white font-bold py-3 rounded-xl shadow-lg hover:opacity-90 transition-all flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+                    複製成績單交給講師
+                </button>
+            </div>
+        </div>
+
+        <footer class="p-6 bg-gray-50 text-center border-t border-gray-100">
+            <p class="text-xs text-gray-400 tracking-widest">© 2025 說書人工作坊 | 系統題庫</p>
+        </footer>
+    </div>
+
+    <div id="toast" class="fixed bottom-10 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-6 py-3 rounded-full text-sm shadow-2xl opacity-0 transition-opacity pointer-events-none">
+        已複製成績單訊息
+    </div>
+
+    <script>
+        const quizData = [
+            { q: "1. 《逆思維》中提到關於IQ與EQ的辯論，書中藉此案例想傳達的核心觀點是什麼？", options: ["A. 最終證明EQ在多數領導工作中，其重要性遠超過IQ。", "B. 強調理解事件的複雜性，並區分出其中細微的差異，避免陷入非黑即白的絕對論斷。", "C. 主張我們應該以「科學家」的思維模式，設計實驗來驗證IQ或EQ何者更具優勢。", "D. IQ和EQ的重要性是絕對的，在不同領域有著明確的優劣之分。"], ans: 1, hint: "That's right! 書中透過此案例說明，核心在於辨識細微差異。" },
+            { q: "2. 根據蔡康永在《你願意，人生就會值得》中的觀點，所謂「省力生活的藝術」或「懶惰地把日子給過好」，其真正的意涵是什麼？", options: ["A. 學會選擇性地投入精力，在重要的事情上用力，在瑣碎的事情上放鬆，找到更有效率的生活方式。", "B. 將生活中所有事情都外包或交給他人處理，以達到自身精力的最小化消耗。", "C. 降低對工作和生活的要求，採取一種消極避世、隨遇而安的態度。", "D. 優先追求玩樂與享受，將責任與義務排在次要位置，以樂趣作為人生的主要動力。"], ans: 0, hint: "That's right! 這準確地闡釋了聰明地分配精力，而非一味地努力或放棄。" },
+            { q: "3. 根據講者Lillian對《塔羅全書》的解讀，她認為塔羅牌在幫助人時，扮演的最核心角色是什麼？", options: ["A. 作為一種心靈整理與自我對話的工具，幫助使用者看清當下的情緒與信念，讓選擇變得更有意識。", "B. 一種快速獲得療癒能量的方式，透過抽牌與解牌的過程，直接解決當事人的內心痛苦。", "C. 透過牌義的解釋，讓使用者認知到人生中的卡關時刻都是失敗的象徵，應盡力避免。", "D. 作為一種精準預測未來事件的神秘工具，為人們提供明確的行動方向與答案。"], ans: 0, hint: "That's right! 符合「看看自己正站在人生的哪個位置」以及「誠實面對自己」。" },
+            { q: "4. 根據《80/20法則》簡報中日本藥妝店的案例，一件毛利或營收貢獻不高的「UHA味覺糖」為何可能仍是關鍵商品？", options: ["A. 因為根據80/20法則，總有20%的商品是低貢獻度的，這是正常現象。", "B. 因為它滿足了長尾效應，累積銷售額後依然可觀。", "C. 它扮演了「犧牲打」的角色，作為吸引顧客進店的誘因，從而創造銷售其他高利潤商品的機會。", "D. 它能有效提升顧客的滿意度與品牌忠誠度，屬於品牌形象投資。"], ans: 2, hint: "引流商品是為了創造銷售其他高利潤商品的機會。" },
+            { q: "5. 根據《這個布丁要現在吃？還是先忍耐？》的分享，相較於短期的「Happiness」，書中更倡導追求的長期「Wellbeing」包含了五個關鍵元素。下列何者最能體現「Wellbeing」的概念？", options: ["A. 減少所有「角色的時間」與「浪費的時間」，將所有精力集中於能帶來快樂的活動。", "B. 在工作中找到意義，與同事建立良好關係，並在完成挑戰性專案後感受到充實，同時也享受與家人的連結。", "C. 每天盡情享受美食與娛樂，因為活在當下最重要。", "D. 將大部分時間投入學習和工作，以換取未來的巨大成就感與財富自由。"], ans: 1, hint: "Wellbeing 強調在工作意義、人際關係與家人連結中找到平衡。" },
+            { q: "6. 根據《多巴胺國度》的核心理論，為何主動選擇「擁抱痛苦」（Hormesis），例如洗冷水澡或高強度運動，反而能帶來比追求快感更持久的愉悅感？", options: ["A. 因為痛苦的體驗會讓之後的快樂感受顯得更加強烈，產生對比效應。", "B. 因為完成痛苦的挑戰能帶來巨大的成就感，這種成就感本身就是最強烈的多巴胺刺激。", "C. 透過擁抱痛苦，可以提高個體對痛苦的耐受度，從而讓原有的快樂設定點降低，更容易感到快樂。", "D. 當大腦的「爽痛翹翹板」被推向痛苦端時，為了維持恆定性，大腦會自動釋放內源性的多巴胺來平衡，這種多巴胺是緩慢且持久的。"], ans: 3, hint: "激效反應原理：透過輕度壓力觸發身體的補償性愉悅反應。" },
+            { q: "7. 根據《OGSM變革領導》的內容，為何會出現「公司員工每個人都做到KPI了，但卻做不到總經理想要的績效」的困境？", options: ["A. 因為公司選擇了錯誤的變革模式，例如魯溫的模式過於簡化，而未採用科特的八步驟。", "B. 因為總經理沒有以身作則，缺乏親自帶頭推動變革的決心。", "C. 因為員工缺乏變革的意願，對公司的新方向採取抗拒態度。", "D. 因為傳統的KPI設定往往是部門化的，缺乏一個能將個人目標與公司最高層級的「最終目的(Objective)」連結起來的共同框架。"], ans: 3, hint: "That's right! OGSM 透過一張表將所有人的行動對齊最終目的。" },
+            { q: "8. 根據《數位競爭策略》的分析，從「事件型數據」(如ERP交易紀錄) 演變到「互動型數據」(如APP使用行為)，為企業創造競爭優勢帶來了什麼根本性的轉變？", options: ["A. 使得企業的組織結構從跨部門共享轉變為各部門獨立擁有數據，以提高專業度。", "B. 讓企業能從「事後統計分析」轉變為「即時互動與預測」，實現個人化服務與持續的顧客關係。", "C. 企業的核心價值從數據和生態系轉回產品本身，因為互動型數據能幫助打造更好的實體產品。", "D. 數據的蒐集成本大幅降低，使得小企業也能與大公司競爭。"], ans: 1, hint: "Right answer! 從事後統計轉變為即時互動與預測。" },
+            { q: "9. 根據《峰值體驗》的分享，為了提升「一進就買」的轉化率，簡報中提到「先避害，再趨利」的原則。這如何應用馬斯洛的需求層級理論？", options: ["A. 透過滿足顧客的「自我實現需求」，讓他們感覺購買產品能提升個人形象。", "B. 主要針對顧客的「尊重需求」，透過優質服務讓顧客感到備受尊榮，從而促使購買。", "C. 首先要滿足顧客底層的「安全需求」，讓他們感到信任、敢於嘗試，然後才進一步溝通產品能帶來的好處（如尊重或自我實現）。", "D. 完全專注於滿足「生理需求」，強調產品最基本的功能與性價比。"], ans: 2, hint: "That's right! 先滿足安全需求（避害），再滿足更高層次需求（趨利）。" },
+            { q: "10. 在《蛤蟆先生去看心理師》中，蛤蟆先生的內心世界裡，「批判型父母」狀態的聲音（例如：「你怎麼這麼沒用？」）最常引發他的哪一種「兒童自我狀態」的反應？", options: ["A. 自然型兒童：表現出天真、好奇與快樂的情緒。", "B. 成人自我狀態：理性分析批判的內容並做出客觀回應。", "C. 撫育型父母：溫柔地安撫自己，告訴自己沒關係。", "D. 適應型兒童：感到悲傷、自我否定，並試圖順從或退縮以應對壓力。"], ans: 3, hint: "That's right! 觸發適應型兒童的無助與順從。" },
+            { q: "11. 《MVP製造機》簡報的核心論點，是美國大聯盟近年來的人才策略發生了轉變。這個轉變的核心是什麼？", options: ["A. 從重視球員的先天「天賦」，轉變為更重視球員的「成長心態」與可塑性。", "B. 從重視球員的打擊與投球等技術，轉變為更重視球員的心理素質與人品。", "C. 從專注於尋找高CP值的潛力新秀（如《魔球》），轉變為不計成本地簽下已成名的超級巨星。", "D. 從依賴傳統教練的經驗指導，轉變為完全由AI和數據分析來決定訓練內容。"], ans: 0, hint: "核心是從天賦論轉向成長心態與後天可塑性。" },
+            { q: "12. 根據《好好休息》的分享，職場中的「情緒勞動」為何是一種特別容易被忽略且消耗巨大的疲勞來源？", options: ["A. 因為情緒勞動只存在於服務業或客服等特定行業，其他行業的員工較少經歷。", "B. 因為它所消耗的「心力」可以透過短暫的午睡或休閒活動迅速恢復，因此容易被低估。", "C. 因為大部分人都認為在工作中控制情緒是專業的表現，不應將其視為一種「勞動」或「消耗」。", "D. 因為它主要發生在與人互動中，不像體力勞動有明顯的身體疲憊感，但長期壓抑真實感受會導致內心分裂。"], ans: 3, hint: "長期壓抑真實感受會導致深度的心理消耗。" },
+            { q: "13. 根據《心態致勝》的理論，一位抱持「固定型心態」的學生在考試失敗後，最有可能產生下列哪一種想法？", options: ["A. 「這次失敗證明了我在這個科目上沒有天分，我可能根本就不是讀書的料。」", "B. 「這個挑戰對我來說很有趣，雖然失敗了，但我從錯誤中學到了很多。」", "C. 「這次的讀書方法可能不對，我需要尋求回饋，找出問題點並調整策略。」", "D. 「我的努力還不夠，下一次我需要投入更多時間和精力來準備。」"], ans: 0, hint: "Right answer! 固定型心態將失敗歸因於天生且固定的能力。" },
+            { q: "14. 根據《別把你的錢留到死》的核心觀點，為何作者認為在過世時留下大筆遺產，其實是一種「浪費」？", options: ["A. 因為子女可能因為繼承大筆遺產而失去奮鬥的動力。", "B. 因為通貨膨脹會讓錢的價值隨時間遞減，所以越晚花越不划算。", "C. 因為這些未被花掉的錢，代表著你浪費了當初為了賺取它們而投入的「生命能量」，這些能量本可以轉化為人生體驗。", "D. 因為遺產稅過高，會讓辛苦賺來的錢大量流失。"], ans: 2, hint: "That's right! 錢代表生命能量，未被轉化為體驗即是浪費。" },
+            { q: "15. 根據《哈佛醫學院的SMART壓力管理訓練》簡報中提到，當大腦感受到壓力時，哪個區域會最先啟動警報，引發後續的連鎖反應？", options: ["A. 杏仁核 (Amygdala)", "B. 下視丘 (Hypothalamus)", "C. 海馬迴 (Hippocampus)", "D. 前額葉皮質 (Prefrontal Cortex)"], ans: 0, hint: "杏仁核是大腦的情緒哨兵。" },
+            { q: "16. 根據《頂尖思維》的內容，賴金豊如何透過結合不同業務領域，為其品牌代理事業打造出「完整護城河」？", options: ["A. 以高週轉率與現金流為核心策略，快速擊敗市場上的競爭對手。", "B. 整合自媒體內容流量、銷售通路與獨家代理權，形成三位一體的生態系。", "C. 專注於親自飛往國外市場，尋找台灣尚未引進的獨特商品。", "D. 建立完善的售後服務體系，從「賣貨」轉向「經營品牌信賴」。"], ans: 1, hint: "整合流量、通路與代理權形成生態系。" },
+            { q: "17. 在「被杏仁核綁架」的瞬間，大腦的訊息處理路徑發生了什麼樣的變化，導致非理性反應的產生？", options: ["A. 視覺捕捉到的畫面直接連結情緒，完全不經過大腦中樞。", "B. 訊息繞過前額葉的理性判斷，直接觸發了杏仁核的原始生存本能。", "C. 前額葉過度分析訊息，導致杏仁核接收到混亂的指令。", "D. 杏仁核需要超過六秒的時間來處理情緒，造成系統性的延遲。"], ans: 1, hint: "訊息繞過理性判斷，直接觸發原始本能。" },
+            { q: "18. 關於《自媒體行銷》的分享中，一個成功的「爆款腳本」底層SOP依序包含哪三個關鍵部分？", options: ["A. 視覺標籤 (Visual Tag)、內容關鍵 (Content Key)、私域流量 (Private Traffic)", "B. 鉤子 (Hook)、行動 (CTA)、價值 (Value)", "C. 鉤子 (Hook)、價值 (Value)、行動 (CTA)", "D. 價值 (Value)、鉤子 (Hook)、行動 (CTA)"], ans: 2, hint: "依序為吸睛鉤子、核心價值、引導行動。" },
+            { q: "19. 《貓是最好的人生教練》中，根據「貓哲學」，「把自己放在第一順位」的核心意義是什麼？", options: ["A. 像貓一樣保持神秘感，不讓別人了解自己的真實需求。", "B. 忽略他人的需求，專注於達成自己的所有慾望。", "C. 相信自己的價值，先照顧好自身需求，才有能力愛別人。", "D. 透過不斷的自我犧牲來證明自己對他人的重要性。"], ans: 2, hint: "自愛是愛人的基礎，相信自己的價值。" },
+            { q: "20. 《每天最重要的2小時》中，「辨識每個決定點」策略的目的是什麼？", options: ["A. 在任務之間創造一個思考空隙，以便有意識地選擇接下來要做的最重要事情。", "B. 將所有決定都安排在一天開始的兩小時內完成。", "C. 快速決定下一件事，以節省任務切換的時間。", "D. 記錄下所有做過的決定，以便月底進行效率複盤。"], ans: 0, hint: "有意識地在任務轉換間選擇最重要的事。" }
+        ];
+
+        let state = {
+            name: '',
+            currentIndex: 0,
+            score: 0,
+            userAnswers: [],
+            isFinished: false,
+            startTime: null,
+            endTime: null,
+            timeLeft: 900,
+            timerInterval: null
+        };
+
+        const loginView = document.getElementById('login-view');
+        const quizView = document.getElementById('quiz-view');
+        const resultView = document.getElementById('result-view');
+        const startBtn = document.getElementById('start-btn');
+        const nameInput = document.getElementById('user-name');
+        const optionsGrid = document.getElementById('options-grid');
+        const questionText = document.getElementById('question-text');
+        const currentIndexLabel = document.getElementById('current-index');
+        const progressBar = document.getElementById('progress-bar');
+        const scoreText = document.getElementById('score-text');
+        const displayName = document.getElementById('display-name');
+        const wrongList = document.getElementById('wrong-questions-list');
+        const feedbackPanel = document.getElementById('feedback-panel');
+        const feedbackStatus = document.getElementById('feedback-status');
+        const feedbackHint = document.getElementById('feedback-hint');
+        const nextBtn = document.getElementById('next-btn');
+
+        function formatDateTime(date) {
+            const pad = (num) => String(num).padStart(2, '0');
+            return `${date.getFullYear()}/${pad(date.getMonth()+1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+        }
+
+        startBtn.addEventListener('click', () => {
+            if (!nameInput.value.trim()) return alert('請輸入姓名');
+            state.name = nameInput.value.trim();
+            state.startTime = new Date();
+            loginView.classList.add('hidden');
+            quizView.classList.remove('hidden');
+            document.getElementById('timer-display').classList.remove('hidden');
+            startTimer();
+            renderQuestion();
+        });
+
+        function startTimer() {
+            state.timerInterval = setInterval(() => {
+                state.timeLeft--;
+                document.getElementById('timer-display').textContent = `剩餘時間: ${Math.floor(state.timeLeft/60)}:${String(state.timeLeft%60).padStart(2,'0')}`;
+                if (state.timeLeft <= 0) showResult();
+            }, 1000);
+        }
+
+        function renderQuestion() {
+            const q = quizData[state.currentIndex];
+            currentIndexLabel.textContent = state.currentIndex + 1;
+            progressBar.style.width = `${((state.currentIndex + 1) / quizData.length) * 100}%`;
+            questionText.textContent = q.q;
+            optionsGrid.innerHTML = '';
+            feedbackPanel.classList.add('hidden');
+
+            q.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn w-full text-left p-4 rounded-xl border-2 border-gray-100 bg-white text-gray-700 font-bold flex gap-3 text-sm';
+                btn.innerHTML = `<span class="flex-shrink-0 w-6 h-6 rounded-full bg-gray-100 text-[10px] flex items-center justify-center">${String.fromCharCode(65+idx)}</span><span>${opt}</span>`;
+                btn.onclick = () => handleAnswer(idx, btn);
+                optionsGrid.appendChild(btn);
+            });
+        }
+
+        function handleAnswer(choiceIdx, btn) {
+            const q = quizData[state.currentIndex];
+            const isCorrect = choiceIdx === q.ans;
+            const buttons = optionsGrid.querySelectorAll('button');
+            buttons.forEach(b => b.disabled = true);
+
+            state.userAnswers.push({ qIdx: state.currentIndex, userIdx: choiceIdx, isCorrect });
+            if (isCorrect) state.score += 5;
+
+            // 即時告知正確答案
+            btn.classList.add(isCorrect ? 'correct-choice' : 'wrong-choice');
+            if (!isCorrect) buttons[q.ans].classList.add('correct-choice');
+
+            feedbackPanel.classList.remove('hidden');
+            feedbackStatus.textContent = isCorrect ? '✨ 答對了！' : '❌ 答錯了，正確答案是 ' + String.fromCharCode(65 + q.ans);
+            feedbackStatus.className = isCorrect ? 'font-bold text-green-600' : 'font-bold text-red-600';
+            feedbackHint.textContent = q.hint;
+            
+            nextBtn.textContent = state.currentIndex === quizData.length - 1 ? '完成測驗' : '下一題';
+        }
+
+        nextBtn.onclick = () => {
+            if (state.currentIndex < quizData.length - 1) {
+                state.currentIndex++;
+                renderQuestion();
+            } else {
+                showResult();
+            }
+        };
+
+        function showResult() {
+            if (state.isFinished) return;
+            state.isFinished = true;
+            state.endTime = new Date();
+            clearInterval(state.timerInterval);
+            quizView.classList.add('hidden');
+            resultView.classList.remove('hidden');
+            scoreText.textContent = state.score;
+            displayName.textContent = state.name;
+            document.getElementById('start-time-text').textContent = formatDateTime(state.startTime);
+            document.getElementById('end-time-text').textContent = formatDateTime(state.endTime);
+
+            const wrongAnswers = state.userAnswers.filter(a => !a.isCorrect);
+            document.getElementById('wrong-count-text').textContent = `需注意 ${wrongAnswers.length} 題`;
+            wrongList.innerHTML = wrongAnswers.length === 0 ? '<div class="p-4 text-center text-gray-400 text-xs">完璧！全對！</div>' : '';
+            wrongAnswers.forEach(wa => {
+                const q = quizData[wa.qIdx];
+                const d = document.createElement('div');
+                d.className = 'p-3 rounded-xl bg-gray-50 wrong-item';
+                d.innerHTML = `<p class="text-[12px] font-bold mb-1">${q.q}</p><p class="text-[10px] text-red-500">❌ 選擇：${q.options[wa.userIdx]}</p><p class="text-[10px] text-green-600 font-bold">✅ 正解：${q.options[q.ans]}</p>`;
+                wrongList.appendChild(d);
+            });
+        }
+
+        document.getElementById('copy-summary-btn').onclick = () => {
+            const wrongIds = state.userAnswers.filter(a => !a.isCorrect).map(a => `Q${a.qIdx+1}`).join(', ');
+            const text = `【說書人題庫A 測驗成績單】\n姓名：${state.name}\n分數：${state.score} / 100\n開始時間：${formatDateTime(state.startTime)}\n完成時間：${formatDateTime(state.endTime)}\n錯題編號：${wrongIds || '全對'}\n---\n© 2025 說書人工作坊`;
+            const el = document.createElement('textarea');
+            el.value = text;
+            document.body.appendChild(el);
+            el.select();
+            document.execCommand('copy');
+            document.body.removeChild(el);
+            const toast = document.getElementById('toast');
+            toast.style.opacity = '1';
+            setTimeout(() => toast.style.opacity = '0', 2000);
+        };
+    </script>
+</body>
+</html>
